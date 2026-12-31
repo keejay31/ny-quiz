@@ -11,7 +11,7 @@
 <title>Новогодний квиз: главный экран</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@900&family=Sofia+Sans:wght@600;800&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="common.css?v=2">
 <style>
 /* 160×90 rem помещаются на любой экран, а цвет всегда идёт до краёв */
 html { font-size: min(100vw / 160, 100vh / 90); font-size: min(100dvw / 160, 100dvh / 90); }
@@ -74,6 +74,19 @@ body { height: 100vh; height: 100dvh; overflow: hidden; font-size: 3.2rem; line-
 .flood .ornament { position: absolute; right: -10rem; top: 50%; height: 105%; aspect-ratio: 1; transform: translateY(-50%); }
 .flood .rest { font-size: 3.600rem; }
 
+.card { display: flex; flex-direction: column; justify-content: center; gap: 4rem; padding: 0 6rem 12rem; }
+.card h2 { font-size: 25rem; line-height: .82; max-width: 120rem; position: relative; }
+.card p { font-size: 5rem; max-width: 90rem; position: relative; }
+.card .ornament { position: absolute; right: -10rem; top: 50%; height: 105%; aspect-ratio: 1; transform: translateY(-50%); }
+.read h2.emoji { font-size: 24rem; line-height: 1.2; }
+.top h2.emoji { font-size: 14rem; line-height: 1.2; }
+.flood .asked.emoji { font-size: 9rem; line-height: 1.2; }
+.cloudbox { flex: 1; min-height: 0; margin: 2rem 0 11rem; display: flex; align-items: center; }
+.flood .cloud { width: 100%; max-width: none; margin: 0; font-size: 15rem; line-height: 1; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: .15em .5em; }
+.cloud span { white-space: nowrap; }
+.cloud span:nth-child(3n+2) { color: var(--star); }
+.cloud span:nth-child(3n) { color: #FFB066; }
+
 .scores { display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: 4rem 0 15rem; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 3rem; height: 7.600rem; padding: 0 3rem 0 6rem; background: #1B8257; font-size: 6rem; white-space: nowrap; }
 .bar.lead { background: var(--star); color: var(--ink); }
@@ -93,8 +106,9 @@ body { height: 100vh; height: 100dvh; overflow: hidden; font-size: 3.2rem; line-
 .p1 { height: 82rem; } .p2 { height: 60rem; } .p3 { height: 44rem; }
 .p3 { animation-delay: .8s; } .p2 { animation-delay: 2.6s; } .p1 { animation-delay: 5s; }
 
-.wall { padding: 5rem 6rem; display: flex; flex-direction: column; gap: 3rem; }
-.wall h2 { font-size: 13rem; }
+.wall { padding: 4rem 6rem; display: flex; flex-direction: column; gap: 2.500rem; }
+.wall h2 { font-size: 11rem; }
+.wall > p { font-size: 3.600rem; margin-top: -1rem; }
 .people { display: grid; grid-auto-flow: column; justify-content: start; gap: .9rem 7rem; }
 .person { display: grid; grid-template-columns: 4rem var(--namecol) auto; gap: 1.4rem; align-items: baseline; font-size: 3.400rem; line-height: 1.2; white-space: nowrap; }
 .person b { font-weight: 800; }
@@ -115,10 +129,10 @@ body { height: 100vh; height: 100dvh; overflow: hidden; font-size: 3.2rem; line-
 <div id="foot"></div>
 <div id="rotate">Поверни телефон горизонтально.</div>
 <script type="module">
-import { openRoom, newSecret, newId } from './net.js';
-import { Game, SCORES_EVERY } from './engine.js';
-import { qrSvg } from './qr.js';
-import { esc, num, secs, plural, ornament, mandarin, fit, keepAwake } from './common.js';
+import { openRoom, newSecret, newId } from './net.js?v=2';
+import { Game } from './engine.js?v=2';
+import { qrSvg } from './qr.js?v=2';
+import { esc, num, secs, plural, ornament, mandarin, fit, keepAwake } from './common.js?v=2';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage'), foot = $('foot'), garland = $('garland'), warn = $('warn');
@@ -137,10 +151,10 @@ async function init() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem('nyq-host') || 'null'); } catch {}
   // Состояние старше 12 часов — это уже другая вечеринка
-  if (saved && (Date.now() - saved.at > 12 * 3600e3 || saved.file !== file)) saved = null;
+  if (saved && (Date.now() - saved.at > 12 * 3600e3 || saved.file !== file || saved.ver !== 2)) saved = null;
   secret = saved ? saved.secret : newSecret();
   link = new URL('./', location.href).href.split(/[?#]/)[0] + '#' + secret;
-  const persist = () => { try { localStorage.setItem('nyq-host', JSON.stringify({ at: Date.now(), secret, file, s: game.s })); } catch {} };
+  const persist = () => { try { localStorage.setItem('nyq-host', JSON.stringify({ at: Date.now(), ver: 2, secret, file, s: game.s })); } catch {} };
   game = new Game(raw, () => { persist(); update(); }, saved && saved.s);
   persist();
   keepAwake();
@@ -185,6 +199,7 @@ function phaseSound() {
   if (v.phase === 'read') tune([523, 659]);
   if (v.phase === 'answer') tune([659, 880], .09, .25);
   if (v.phase === 'reveal') tune([523, 659, 784, 1047]);
+  if (v.phase === 'card') tune([392, 523, 659, 784], .09);
   if (v.phase === 'scores') tune([392, 523, 659]);
   if (v.phase === 'award') { for (let i = 0; i < 24; i++) note(196 + (i % 2) * 12, i * .1, .1, .05); [784, 988, 1175, 1568].forEach((f, i) => note(f, 2.6 + i * .09, .6)); }
   if (v.phase === 'podium') { note(523, .8, .5); note(659, 2.6, .5); [784, 988, 1175, 1568, 1976].forEach((f, i) => note(f, 5 + i * .12, 1)); }
@@ -195,7 +210,7 @@ function phaseSound() {
 const FIELD = ['var(--mandarin)', 'var(--fir)', 'var(--ruby)', 'var(--star)'];
 function lamp(p) {
   if (v.phase === 'lobby') return FIELD[3];
-  if (v.phase === 'reveal') return p.choice === null ? '' : v.q.kind === 'choice' ? FIELD[p.choice] : p.correct ? FIELD[3] : '';
+  if (v.phase === 'reveal') return p.choice === null ? '' : v.q.kind === 'words' ? FIELD[3] : v.q.kind === 'choice' ? FIELD[p.choice] : p.correct ? FIELD[3] : '';
   return v.phase === 'answer' && p.answered ? FIELD[3] : '';
 }
 function renderGarland() {
@@ -248,7 +263,7 @@ function render() {
   if (k !== stageKey) {
     const first = !stageKey;
     stageKey = k;
-    stage.innerHTML = ({ lobby, read, answer, reveal, scores, award, podium, wall })[v.phase]();
+    stage.innerHTML = ({ lobby, card, read, answer, reveal, scores, award, podium, wall })[v.phase]();
     fit(stage);
     if (!first) phaseSound();
   }
@@ -258,8 +273,7 @@ function render() {
 function renderFoot() {
   const label = {
     lobby: 'Начать игру',
-    reveal: v.q && (v.q.n === v.q.total ? 'К титулам' : v.q.n % SCORES_EVERY === 0 ? 'Кто впереди' : 'Следующий вопрос'),
-    scores: 'Следующий вопрос',
+    card: v.next, reveal: v.next, scores: v.next,
     award: v.award && (v.award.step < v.award.total ? 'Следующий титул' : 'Победители'),
     podium: 'Все титулы', wall: 'Сыграть ещё раз',
   }[v.phase];
@@ -282,24 +296,36 @@ document.addEventListener('keydown', e => {
 
 const lobby = () => `<section class="lobby"><h1 data-fit>${esc(v.title)}</h1>${mandarin(qrSvg(link))}</section>`;
 
+const isEmoji = t => !/[\p{L}]/u.test(t);
+const cls = (t, max) => (isEmoji(t) ? 'emoji' : t.length > max ? 'long' : '');
+function card() {
+  const c = v.card, i = c.no ? (c.no - 1) % 4 : 3;
+  const about = !c.of ? '' : `${c.no ? `Раунд ${c.no}. ` : ''}${plural(c.of, 'вопрос', 'вопроса', 'вопросов')}, ${plural(c.seconds, 'секунда', 'секунды', 'секунд')} на ответ.`;
+  return `<section class="card c${i}">${ornament(i)}<h2 data-fit=".6">${esc(c.title)}</h2><p>${[about, esc(c.text)].filter(Boolean).join('<br>')}</p></section>`;
+}
 function read() {
-  return `<section class="read"><h2 data-fit=".7" class="${v.q.text.length > 62 ? 'long' : ''}">${esc(v.q.text)}</h2>
-    ${v.q.x2 ? '<p class="poster x2">Двойные очки</p>' : ''}
-    <p>${v.q.kind === 'vote' ? 'Очки получат те, кто угадает выбор большинства.' : `Вопрос ${v.q.n} из ${v.q.total}`}</p></section>`;
+  const sub = { vote: 'Очки получат те, кто угадает выбор большинства.', words: 'Напишите ответ на телефоне. Очков здесь нет.' }[v.q.kind] || `Вопрос ${v.q.num} из ${v.q.of}${v.q.practice ? ', без очков' : ''}`;
+  return `<section class="read"><h2 data-fit=".7" class="${cls(v.q.text, 62)}">${esc(v.q.text)}</h2>
+    ${v.q.x2 ? '<p class="poster x2">Двойные очки</p>' : ''}<p>${sub}</p></section>`;
 }
 // Секундная стрелка приходит на 12 ровно тогда, когда время вышло
 const clock = () => `<svg class="clock" viewBox="-100 -100 200 200" aria-hidden="true"><circle r="98" fill="#fff"/><path id="sector" fill="var(--star)"/>
   ${Array.from({ length: 12 }, (_, i) => `<path d="M0-92V${i % 3 ? -80 : -70}" stroke="var(--ink)" stroke-width="${i % 3 ? 5 : 10}" transform="rotate(${i * 30})"/>`).join('')}
   <path id="hand" d="M0 0V-80" stroke="var(--ink)" stroke-width="8"/><circle r="9" fill="var(--ink)"/></svg>`;
 function answer() {
-  return `<section class="ask"><div class="top"><h2 class="${v.q.text.length > 62 ? 'long' : ''}">${esc(v.q.text)}</h2>
+  return `<section class="ask"><div class="top"><h2 class="${cls(v.q.text, 62)}">${esc(v.q.text)}</h2>
     <div class="timer"><button class="btn quiet" data-a="next">Закончить</button>${clock()}</div></div>
-    ${v.q.kind === 'vote' ? '<div class="vote c2"><p class="poster">Голосуйте на телефонах</p></div>'
+    ${v.q.kind !== 'choice' ? `<div class="vote ${v.q.kind === 'vote' ? 'c2' : 'c1'}"><p class="poster">${v.q.kind === 'vote' ? 'Голосуйте' : 'Пишите'} на телефонах</p></div>`
     : `<div class="quads">${v.q.options.map((o, i) => `<div class="quad c${i}">${ornament(i)}<p data-fit=".9" class="poster${o.label.length > 22 ? ' long' : o.label.length > 11 ? ' mid' : ''}">${esc(o.label)}</p></div>`).join('')}</div>`}</section>`;
 }
 const size = s => (s.length > 26 ? ' long' : s.length > 14 ? ' mid' : '');
 function reveal() {
-  const asked = `<p class="asked">${esc(v.q.text)}</p>`;
+  const asked = `<p class="asked ${cls(v.q.text, 999)}">${esc(v.q.text)}</p>`;
+  if (v.q.kind === 'words') {
+    if (!v.words.length) return `<section class="flood c1">${asked}<p class="poster mid">Все промолчали</p></section>`;
+    return `<section class="flood c1">${asked}<div class="cloudbox"><div class="cloud poster" data-fit="1">${v.words.map(w =>
+      `<span style="font-size:${1 + Math.min(w.n - 1, 4) * .35}em">${esc(w.text)}</span>`).join('')}</div></div></section>`;
+  }
   if (v.q.kind === 'vote') {
     const rows = v.q.options.map((o, i) => ({ label: o.label, n: v.counts[i] })).filter(o => o.n).sort((a, b) => b.n - a.n);
     if (!rows.length) return `<section class="flood c2">${asked}<p class="poster mid">Никто не проголосовал</p></section>`;
@@ -333,7 +359,7 @@ function podium() {
 function wall() {
   const ps = byScore(), cols = ps.length > 24 ? 3 : ps.length > 12 ? 2 : 1;
   const longest = Math.max(...ps.map(p => p.name.length));
-  return `<section class="wall"><h2>С Новым годом!</h2><div class="people ${['', '', 'two', 'three'][cols]}" style="--namecol:${(longest * .6 + .4).toFixed(1)}em;grid-template-rows:repeat(${Math.ceil(ps.length / cols)},auto)">${ps.map(p =>
+  return `<section class="wall"><h2>С Новым годом!</h2>${v.farewell ? `<p>${esc(v.farewell)}</p>` : ''}<div class="people ${['', '', 'two', 'three'][cols]}" style="--namecol:${(longest * .6 + .4).toFixed(1)}em;grid-template-rows:repeat(${Math.ceil(ps.length / cols)},auto)">${ps.map(p =>
     `<div class="person"><span class="num">${p.rank}</span><b>${esc(p.name)}</b><span>${esc((v.titles[p.id] || []).slice(0, cols > 1 ? 1 : 2).map(t => t.title).join(', '))}</span></div>`).join('')}</div>
     ${cols === 1 ? mandarin('<span class="poster">2027</span>') : ''}</section>`;
 }

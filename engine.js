@@ -1,9 +1,9 @@
 // Логика игры. Работает в браузере ведущего; гости получают только то, что им можно видеть.
-import { computeAwards } from './awards.js';
+import { computeAwards } from './awards.js?v=2';
 
 export const NAME_MAX = 14;
 const MAX_PLAYERS = 40;
-export const SCORES_EVERY = 3;       // таблица очков после каждого третьего вопроса
+const WORD_MAX = 30;          // длина ответа для облака слов
 const ONLINE_MS = 14000;      // сколько ждать весточки, прежде чем считать телефон уснувшим
 const GRACE_MS = 900;         // запас на дорогу для ответов, отправленных в последнюю секунду
 
@@ -15,23 +15,46 @@ function shuffle(a) {
   return a;
 }
 
+// Список идёт подряд: карточки раундов и шуток, вопросы, голосования, облака слов
 export function parseQuiz(raw) {
+  let round = null, no = 0;
   const rounds = (raw.questions || []).map((q, i) => {
-    if (!q.text) throw new Error(`вопрос ${i + 1}: нет текста`);
-    const base = { text: q.text, fact: q.fact || '', seconds: q.seconds || raw.seconds || 20, x2: !!q.x2 };
-    if (q.vote) return { ...base, kind: 'vote', options: [], correct: [] };
+    if (q.round) {
+      round = { name: q.round, seconds: q.seconds, practice: !!q.practice, award: q.award || '', asked: 0 };
+      if (!q.practice && !q.final) no++;
+      return { kind: 'card', round, title: q.round, text: q.text || '', no: q.practice || q.final ? 0 : no, starts: true };
+    }
+    if (q.note) return { kind: 'card', title: q.note, text: q.text || '', no: 0, starts: false };
+    if (!q.text) throw new Error(`строка ${i + 1}: нет текста`);
+    const base = {
+      text: q.text, fact: q.fact || '', seconds: q.seconds || (round && round.seconds) || raw.seconds || 20, x2: !!q.x2,
+      practice: !!(round && round.practice), roundName: round ? round.name : '', award: round ? round.award : '', options: [], correct: [],
+    };
+    if (q.vote) return { ...base, kind: 'vote', practice: false };
+    if (q.words) return { ...base, kind: 'words' };
+    if (round) round.asked++;
+    const num = round ? round.asked : i + 1;
+    // «Правда или бред»: порядок кнопок всегда один и тот же
+    if (typeof q.truth === 'boolean') return { ...base, kind: 'choice', num, round, options: [{ label: 'Правда' }, { label: 'Бред' }], correct: [q.truth ? 0 : 1] };
     if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4) {
-      throw new Error(`вопрос ${i + 1}: нужно от 2 до 4 вариантов`);
+      throw new Error(`строка ${i + 1}: нужно от 2 до 4 вариантов`);
     }
     // В файле правильный ответ всегда первый, здесь порядок перемешивается
     const order = shuffle(q.options.map((_, k) => k));
-    return { ...base, kind: 'choice', options: order.map(k => ({ label: String(q.options[k]) })), correct: [order.indexOf(0)] };
+    return { ...base, kind: 'choice', num, round, options: order.map(k => ({ label: String(q.options[k]) })), correct: [order.indexOf(0)] };
   });
-  if (!rounds.length) throw new Error('в файле нет вопросов');
-  return { title: raw.title || 'Новогодний квиз', rounds };
+  // Сколько вопросов в раунде, известно только в конце
+  for (const r of rounds) {
+    r.of = r.round ? r.round.asked : rounds.length;
+    if (r.kind === 'card' && r.round) r.seconds = r.round.seconds || raw.seconds || 20;
+    delete r.round;
+  }
+  if (!rounds.some(r => r.kind !== 'card')) throw new Error('в файле нет вопросов');
+  return { title: raw.title || 'Новогодний квиз', farewell: raw.farewell || '', rounds };
 }
 
-const cleanName = s => [...String(s || '').replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, NAME_MAX).join('').trim();
+const cleanText = (s, max) => [...String(s || '').replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, max).join('').trim();
+const cleanName = s => cleanText(s, NAME_MAX);
 
 export class Game {
   // onChange вызывается после каждого изменения; saved — состояние после перезагрузки страницы
@@ -40,7 +63,7 @@ export class Game {
     this.onChange = onChange;
     this.seen = new Map(); // id -> когда телефон последний раз отзывался
     this.s = saved || {
-      phase: 'lobby', title: parseQuiz(rawQuiz).title, players: [], rounds: [], qi: -1, step: 0,
+      phase: 'lobby', title: parseQuiz(rawQuiz).title, farewell: parseQuiz(rawQuiz).farewell, players: [], rounds: [], qi: -1, step: 0,
       openedAt: 0, endsAt: 0, awards: null, rev: 1,
     };
     if (saved) this.resume();
@@ -96,12 +119,13 @@ export class Game {
   answer(p, m) {
     const { s } = this;
     if (s.phase !== 'answer' || m.n !== s.qi + 1 || p.answers[s.qi]) return;
-    if (!Number.isInteger(m.choice) || !this.round.options[m.choice]) return;
+    const words = this.round.kind === 'words', text = words ? cleanText(m.text, WORD_MAX) : '';
+    if (words ? !text : !Number.isInteger(m.choice) || !this.round.options[m.choice]) return;
     // Скорость меряет телефон гостя: так медленный интернет не отнимает очки.
     // Больше времени, чем реально прошло у ведущего, заявить нельзя.
     const passed = Math.min(Date.now() - s.openedAt, this.round.seconds * 1000);
     const ms = Math.round(Math.min(passed, Math.max(150, Number(m.ms) || passed)));
-    p.answers[s.qi] = { choice: m.choice, ms, correct: false, points: 0 };
+    p.answers[s.qi] = { choice: words ? -1 : m.choice, ms, correct: false, points: 0, ...(words && { text }) };
     this.onChange();
     this.checkAll();
   }
@@ -126,11 +150,10 @@ export class Game {
       case 'lobby': if (!s.players.length) return; this.start(); break;
       case 'answer': return this.reveal();
       case 'reveal':
-        // Перед финалом таблицу не показываем: интрига
-        if (s.qi < s.rounds.length - 1 && (s.qi + 1) % SCORES_EVERY === 0) this.phase('scores');
+        if (this.scoresNext()) this.phase('scores');
         else this.nextQuestion();
         break;
-      case 'scores': this.nextQuestion(); break;
+      case 'card': case 'scores': this.nextQuestion(); break;
       case 'award':
         if (s.step < s.awards.nominations.length - 1) { s.step++; s.rev++; } else this.phase('podium');
         break;
@@ -153,13 +176,27 @@ export class Game {
     this.nextQuestion();
   }
 
+  // Таблица очков — на стыке раундов, если до него уже играли на очки. Перед титулами её нет: интрига
+  scoresNext() {
+    const { s } = this, next = s.rounds[s.qi + 1];
+    return !!(next && next.starts && s.rounds.slice(0, s.qi + 1).some(r => r.kind === 'vote' || (r.kind === 'choice' && !r.practice)));
+  }
+
+  // Голосование «кто из нас» имеет смысл хотя бы втроём
+  dropVotes(at) {
+    const { s } = this;
+    while (s.rounds[at] && s.rounds[at].kind === 'vote' && s.players.length < 3) s.rounds.splice(at, 1);
+  }
+
+  saveRanks() { for (const p of this.s.players) p.ranks[this.s.qi] = this.rankOf(p); }
+
   nextQuestion() {
     const { s } = this;
     s.qi++;
-    // Голосование «кто из нас» имеет смысл хотя бы втроём
-    while (this.round && this.round.kind === 'vote' && s.players.length < 3) s.rounds.splice(s.qi, 1);
+    this.dropVotes(s.qi);
     const r = this.round;
     if (!r) return this.finale();
+    if (r.kind === 'card') { this.saveRanks(); this.dropVotes(s.qi + 1); return this.phase('card'); }
     if (r.kind === 'vote') r.options = s.players.map(p => ({ label: p.name, playerId: p.id }));
     this.phase('read');
     const ms = 2500 + r.text.length * 35;
@@ -201,7 +238,7 @@ export class Game {
       if (a) {
         a.correct = r.correct.includes(a.choice);
         if (a.correct && r.kind === 'vote') a.points = 500;
-        if (a.correct && r.kind === 'choice') {
+        if (a.correct && r.kind === 'choice' && !r.practice) {
           p.streak++;
           p.bestStreak = Math.max(p.bestStreak, p.streak);
           const left = Math.max(0, 1 - a.ms / (r.seconds * 1000));
@@ -210,9 +247,10 @@ export class Game {
         if (r.x2) a.points *= 2;
         p.score += a.points;
       }
-      if (r.kind === 'choice' && !(a && a.correct)) p.streak = 0;
+      if (r.kind === 'choice' && !r.practice && !(a && a.correct)) p.streak = 0;
     }
-    for (const p of s.players) p.ranks[s.qi] = this.rankOf(p);
+    this.saveRanks();
+    this.dropVotes(s.qi + 1);
     this.phase('reveal');
     this.onChange();
   }
@@ -223,6 +261,28 @@ export class Game {
     this.phase(this.s.awards.nominations.length ? 'award' : 'podium');
   }
 
+  // Подпись кнопки «дальше»
+  nextLabel() {
+    const { s } = this, next = s.rounds[s.qi + 1];
+    if (s.phase === 'card') return this.round.starts ? 'Начать раунд' : 'Дальше';
+    if (s.phase === 'scores') return 'Следующий раунд';
+    if (s.phase !== 'reveal') return '';
+    return !next ? 'К титулам' : this.scoresNext() ? 'Кто впереди' : next.kind === 'choice' ? 'Следующий вопрос' : 'Дальше';
+  }
+
+  // Одинаковые слова складываются, регистр не важен
+  words() {
+    const m = new Map();
+    for (const p of this.s.players) {
+      const t = p.answers[this.s.qi]?.text;
+      if (!t) continue;
+      const k = t.toLowerCase().replace(/ё/g, 'е').replace(/[.!]+$/, '');
+      const w = m.get(k) || { text: t, n: 0 };
+      w.n++; m.set(k, w);
+    }
+    return [...m.values()].sort((a, b) => b.n - a.n);
+  }
+
   // ---------- Что видно на экранах ----------
   // Уходит всем телефонам. До раскрытия здесь нет ни правильного ответа, ни чужих вариантов.
   view() {
@@ -231,10 +291,10 @@ export class Game {
     const live = ['read', 'answer', 'reveal'].includes(s.phase);
     const shown = s.phase === 'reveal';
     const v = {
-      phase: s.phase, rev: s.rev, title: s.title,
+      phase: s.phase, rev: s.rev, title: s.title, next: this.nextLabel(),
       remaining: ['read', 'answer'].includes(s.phase) ? Math.max(0, s.endsAt - Date.now()) : 0,
       q: live && r ? {
-        n: s.qi + 1, total: s.rounds.length, kind: r.kind, text: r.text, seconds: r.seconds, x2: r.x2,
+        n: s.qi + 1, num: r.num, of: r.of, practice: r.practice, kind: r.kind, text: r.text, seconds: r.seconds, x2: r.x2,
         options: s.phase === 'read' ? [] : r.options.map(o => ({ label: o.label, playerId: o.playerId })),
       } : null,
       players: s.players.map(p => {
@@ -251,6 +311,8 @@ export class Game {
       const right = v.players.filter(p => p.correct).sort((a, b) => a.ms - b.ms);
       v.fastest = r.kind === 'choice' && right[0] ? { name: right[0].name, ms: right[0].ms } : null;
     }
+    if (s.phase === 'card') v.card = { title: r.title, text: r.text, no: r.no, of: r.starts ? r.of : 0, seconds: r.seconds };
+    if (shown && r.kind === 'words') v.words = this.words();
     if (s.phase === 'scores') {
       v.board = this.ranked().slice(0, 8).map(p => ({ name: p.name, score: p.score, rank: this.rankOf(p) }));
     }
@@ -259,7 +321,7 @@ export class Game {
       const p = s.players.find(x => x.id === n.playerId);
       v.award = { ...n, name: p ? p.name : 'Гость', step: s.step + 1, total: s.awards.nominations.length };
     }
-    if (s.phase === 'wall') v.titles = s.awards.titles;
+    if (s.phase === 'wall') Object.assign(v, { titles: s.awards.titles, farewell: s.farewell });
     return v;
   }
 }

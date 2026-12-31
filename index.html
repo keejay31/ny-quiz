@@ -8,7 +8,7 @@
 <title>Новогодний квиз</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@900&family=Sofia+Sans:wght@600;800&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="common.css?v=2">
 <style>
 body { min-height: 100dvh; display: flex; flex-direction: column; font-size: 19px; line-height: 1.35; overflow-x: hidden; }
 #net { background: var(--ink); color: #fff; padding: 10px 20px; padding-top: max(10px, env(safe-area-inset-top)); font-weight: 800; font-size: 16px; }
@@ -40,6 +40,7 @@ input { width: 100%; font-size: 24px; font-weight: 800; padding: 14px 16px; back
 .names { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; grid-auto-rows: minmax(58px, auto); align-content: start; }
 .names button { background: #fff; text-align: left; padding: 8px 16px 8px 20px; font-size: 19px; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
 .names button:active { background: var(--star); }
+.emoji { font-size: 64px; line-height: 1.2; }
 .end { margin-top: auto; }
 .mineaward { visibility: hidden; animation: show 0s 2.6s forwards; position: absolute !important; inset: 0; }
 @keyframes show { to { visibility: visible; } }
@@ -49,8 +50,8 @@ input { width: 100%; font-size: 24px; font-weight: 800; padding: 14px 16px; back
 <div id="net" role="status" hidden></div>
 <main id="main"></main>
 <script type="module">
-import { openRoom, newId } from './net.js';
-import { esc, num, secs, plural, ornament, mandarin, fit, keepAwake } from './common.js';
+import { openRoom, newId } from './net.js?v=2';
+import { esc, num, secs, plural, ornament, mandarin, fit, keepAwake } from './common.js?v=2';
 
 const main = document.getElementById('main'), net = document.getElementById('net');
 const secret = decodeURIComponent(location.hash.slice(1));
@@ -62,7 +63,7 @@ const save = () => { try { localStorage.setItem('nyq-me', JSON.stringify(store))
 save();
 
 let room, v = null, key = '', joining = false, joinError = '', joinStarted = 0, lastState = 0, live = 0;
-let picked = null;          // {n, choice, ms} — ответ, который повторяем, пока ведущий не подтвердит
+let picked = null;          // {n, choice, ms} или {n, text, ms} — ответ, который повторяем, пока ведущий не подтвердит
 let opened = { n: 0, at: 0, seconds: 1 };
 
 
@@ -117,14 +118,14 @@ function onMessage(m) {
 
 function render() {
   const me = mine();
-  const chosen = me && v.phase === 'answer' ? (picked && picked.n === v.q.n ? picked.choice : me.answered ? -1 : null) : null;
+  const chosen = me && v.phase === 'answer' ? (picked && picked.n === v.q.n ? picked.choice ?? -1 : me.answered ? -1 : null) : null;
   const k = !me ? `join|${joining}|${joinError}|${!!v}` : `${v.rev}|${v.phase}|${chosen}|${me.answered}`;
   if (k === key) return;
   const typed = document.getElementById('name')?.value;
   key = k;
   scrollTo(0, 0);
   if (!me) return joinView(typed);
-  ({ lobby, read, answer, reveal, scores, award, podium, wall })[v.phase](me, chosen);
+  ({ lobby, card, read, answer, reveal, scores, award, podium, wall })[v.phase](me, chosen);
 }
 
 const page = (html, color = '', orn = '') => { main.innerHTML = `<div class="page ${color}">${orn}${html}</div>`; fit(main); };
@@ -148,17 +149,23 @@ function joinView(typed) {
 }
 
 function lobby(me) { page(`${mandarin('')}<p data-fit class="poster huge">Ты в игре</p><p data-fit class="poster name">${esc(me.name)}</p><p>Не закрывай эту страницу.</p>`); }
-function read() { page(`<h2 data-fit class="poster name">${esc(v.q.text)}</h2>${v.q.x2 ? '<p>Двойные очки</p>' : ''}`); }
+const emoji = t => (/[\p{L}]/u.test(t) ? '' : 'emoji');
+function card() {
+  const c = v.card, i = c.no ? (c.no - 1) % 4 : 3;
+  page(`<p data-fit class="poster huge">${esc(c.title)}</p>${c.text ? `<p>${esc(c.text)}</p>` : ''}`, `c${i}`, ornament(i));
+}
+function read() { page(`<h2 data-fit class="poster name ${emoji(v.q.text)}">${esc(v.q.text)}</h2>${v.q.x2 ? '<p>Двойные очки</p>' : ''}`); }
 
 function answer(me, chosen) {
   const vote = v.q.kind === 'vote';
+  if (v.q.kind === 'words') return wordForm(me, chosen);
   if (chosen !== null) {
     // Выбранное поле заливает экран
     const o = v.q.options[chosen];
     return page(`<p data-fit class="poster huge" style="font-size:clamp(40px,${o && o.label.length > 16 ? 13 : 19}vw,110px)">${o ? esc(o.label) : 'Ответ есть'}</p><p role="status">${me.answered ? 'Ответ принят' : 'Отправляем'}</p>`,
       o ? `c${vote ? 3 : chosen}` : '', o && !vote ? ornament(chosen) : '');
   }
-  main.innerHTML = `<div class="head"><h2>${esc(v.q.text)}</h2></div><div class="time"><i></i></div>
+  main.innerHTML = `<div class="head"><h2 class="${emoji(v.q.text)}">${esc(v.q.text)}</h2></div><div class="time"><i></i></div>
     <div class="${vote ? 'names' : 'fields'}">${v.q.options.map((o, i) => (vote
     ? `<button data-i="${i}">${esc(o.label)}</button>`
     : `<button class="field c${i}${o.label.length > 24 ? ' long' : ''}" data-i="${i}">${ornament(i)}<span data-fit=".88">${esc(o.label)}</span></button>`)).join('')}</div>`;
@@ -170,7 +177,22 @@ function answer(me, chosen) {
     render(); retry();
   }; });
 }
+// Облако слов. Недописанное уходит само, когда время кончается
+function wordForm(me, chosen) {
+  if (chosen !== null) return page(`<p data-fit class="poster huge">${esc(picked && picked.text || 'Ответ есть')}</p><p role="status">${me.answered ? 'Ответ принят' : 'Отправляем'}</p>`, 'c3', ornament(3));
+  main.innerHTML = `<div class="head"><h2>${esc(v.q.text)}</h2></div><div class="time"><i></i></div>
+    <div class="page"><form><label for="word">Твой ответ</label><input id="word" maxlength="30" autocomplete="off" enterkeyhint="send" required>
+    <button class="go">Отправить</button></form></div>`;
+  main.querySelector('form').onsubmit = e => { e.preventDefault(); sendWord(); };
+}
+function sendWord() {
+  const text = document.getElementById('word')?.value.trim();
+  if (!text || (picked && picked.n === v.q.n)) return;
+  picked = { n: v.q.n, text, ms: Math.round(performance.now() - opened.at) };
+  render(); retry();
+}
 (function tick() {
+  if (v && v.phase === 'answer' && v.q.kind === 'words' && performance.now() - opened.at > opened.seconds * 1000 - 300) sendWord();
   const i = main.querySelector('.time i');
   if (i) i.style.transform = `scaleX(${Math.max(0, 1 - (performance.now() - opened.at) / (opened.seconds * 1000))})`;
   requestAnimationFrame(tick);
@@ -178,6 +200,7 @@ function answer(me, chosen) {
 
 const place = me => `<p data-fit class="end poster name">${me.rank}-е место</p>`;
 function reveal(me) {
+  if (v.q.kind === 'words') return page('<p data-fit class="poster huge">Смотри на большой экран</p>', 'c1');
   if (v.q.kind === 'vote') {
     const forMe = v.players.filter(p => p.choice !== null && v.q.options[p.choice].playerId === store.id).length;
     return page(`<p data-fit class="poster huge">${me.correct ? `+${num(me.points)}` : 'Мимо'}</p>
@@ -185,6 +208,9 @@ function reveal(me) {
       ${forMe ? `<p>За тебя ${plural(forMe, 'голос', 'голоса', 'голосов')}</p>` : ''}${place(me)}`, me.correct ? 'c3' : '');
   }
   const i = v.correct[0];
+  if (v.q.practice) {
+    return page(`<p data-fit class="poster huge">${me.correct ? 'Верно!' : me.choice === null ? 'Поздно' : 'Мимо'}</p><p>${me.correct ? 'Посуду моет кто-то другой.' : 'Верный ответ на большом экране.'}</p>`, me.correct ? `c${i}` : '', me.correct ? ornament(i) : '');
+  }
   if (me.correct) return page(`<p data-fit class="poster huge">+${num(me.points)}</p><p>Верно за ${secs(me.ms)}${me.streak >= 2 ? `<br>${me.streak} подряд, с бонусом` : ''}</p>${place(me)}`, `c${i}`, ornament(i));
   page(`<p data-fit class="poster huge">${me.choice === null ? 'Поздно' : 'Мимо'}</p><div><p>Верный ответ</p><p data-fit class="poster name">${esc(v.q.options[i].label)}</p></div>${place(me)}`);
 }

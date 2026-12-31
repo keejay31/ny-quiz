@@ -18,6 +18,7 @@ const CONSOLATION = [
   ['Смотрящий за ёлкой', 'ни одна игрушка не упала'],
   ['Легенда танцпола', 'ещё не вечер'],
   ['Мастер загадочной улыбки', 'ответ был где-то рядом'],
+  ['Черемша вечера', 'тихо, спокойно, не спеша'],
 ];
 
 const sec = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' с';
@@ -30,8 +31,8 @@ function plural(n, one, few, many) {
 }
 
 // rounds: [{kind, correct, seconds, options}], players: [{id, score, joinedAt, answers, bestStreak, ranks, votes}]
-function computeAwards(players, rounds, limit = 8) {
-  const choiceIdx = rounds.map((r, i) => (r.kind === 'choice' ? i : -1)).filter(i => i >= 0);
+function computeAwards(players, rounds, limit = 9) {
+  const choiceIdx = rounds.map((r, i) => (r.kind === 'choice' && !r.practice ? i : -1)).filter(i => i >= 0);
   const stats = new Map();
   for (const p of players) {
     const seen = choiceIdx.filter(i => i >= p.joinedAt);
@@ -56,6 +57,13 @@ function computeAwards(players, rounds, limit = 8) {
     });
   }
   const S = p => stats.get(p);
+
+  // Лучший знаток раунда: титул задан в questions.json у самого раунда
+  const byRound = [...new Set(choiceIdx.map(i => rounds[i].award).filter(Boolean))].map(title => {
+    const idx = choiceIdx.filter(i => rounds[i].award === title);
+    const hits = p => idx.filter(i => p.answers[i] && p.answers[i].correct).length;
+    return { title, score: p => (hits(p) >= idx.length / 2 ? hits(p) : null), line: p => `${hits(p)} из ${idx.length} в раунде «${rounds[idx[0]].roundName}»` };
+  });
   const slowEnough = players.filter(p => S(p).fast !== null).length >= 3;
 
   // score: чем больше, тем лучше; null — не претендует
@@ -66,6 +74,7 @@ function computeAwards(players, rounds, limit = 8) {
       score: p => S(p).right || null, line: p => `${S(p).right} из ${choiceIdx.length} точно в цель` },
     { title: 'Народный избранник',
       score: p => (p.votes >= 2 ? p.votes : null), line: p => plural(p.votes, 'голос', 'голоса', 'голосов') + ' за вечер' },
+    ...byRound,
     { title: 'Под бой курантов',
       score: p => (S(p).clutch !== null && S(p).clutch < 8000 ? -S(p).clutch : null), line: p => `ответ за ${sec(S(p).clutch)} до конца` },
     { title: 'Торопыга',
