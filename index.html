@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#D6EBF4">
+<meta name="robots" content="noindex">
+<title>Новогодний квиз</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@900&family=Sofia+Sans:wght@600;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="common.css">
+<style>
+body { min-height: 100dvh; display: flex; flex-direction: column; font-size: 19px; line-height: 1.35; overflow-x: hidden; }
+#net { background: var(--ink); color: #fff; padding: 10px 20px; padding-top: max(10px, env(safe-area-inset-top)); font-weight: 800; font-size: 16px; }
+main { flex: 1; display: flex; flex-direction: column; }
+.page { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 14px;
+  padding: max(28px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+.page > * { position: relative; }
+.page > .ornament { position: absolute; right: -90px; bottom: -40px; width: 380px; height: 380px; }
+h1, .huge { font-size: clamp(72px, 25vw, 130px); line-height: .82; }
+h2 { font-size: clamp(34px, 10.500vw, 48px); }
+.name { font-size: clamp(44px, 15vw, 76px); }
+form { display: grid; gap: 12px; margin-top: 10px; max-width: 420px; }
+label { font-weight: 800; }
+input { width: 100%; font-size: 24px; font-weight: 800; padding: 14px 16px; background: #fff; }
+.go { font-family: var(--display); font-weight: 900; font-size: 30px; line-height: 1; padding: 16px; background: var(--ink); color: #fff; }
+.err { font-weight: 800; color: var(--ruby); }
+.page .mandarin { position: absolute; width: 440px; right: -110px; bottom: -190px; }
+.page .sticker { display: none; }
+.head { padding: max(16px, env(safe-area-inset-top)) 20px 14px; }
+.time { height: 10px; background: #A8C8D6; flex: none; }
+.time i { display: block; height: 100%; background: var(--ink); transform-origin: left; }
+.fields { flex: 1; display: grid; grid-auto-rows: minmax(84px, 1fr); }
+.field { position: relative; overflow: hidden; text-align: left; padding: 8px 110px 8px 20px; font-family: var(--display); font-weight: 900; font-size: 40px; line-height: .92; }
+.field.long { font-size: 27px; }
+.field span { position: relative; display: block; }
+.field .ornament { position: absolute; right: -18px; top: 50%; height: 124%; max-height: 190px; aspect-ratio: 1; transform: translateY(-50%); }
+.field:focus-visible { outline-offset: -6px; }
+.field:active .ornament { transform: translateY(-50%) scale(1.120); }
+.names { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; grid-auto-rows: minmax(58px, auto); align-content: start; }
+.names button { background: #fff; text-align: left; padding: 8px 16px 8px 20px; font-size: 19px; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+.names button:active { background: var(--star); }
+.end { margin-top: auto; }
+.mineaward { visibility: hidden; animation: show 0s 2.6s forwards; position: absolute !important; inset: 0; }
+@keyframes show { to { visibility: visible; } }
+</style>
+</head>
+<body>
+<div id="net" role="status" hidden></div>
+<main id="main"></main>
+<script type="module">
+import { openRoom, newId } from './net.js';
+import { esc, num, secs, plural, ornament, mandarin, fit, keepAwake } from './common.js';
+
+const main = document.getElementById('main'), net = document.getElementById('net');
+const secret = decodeURIComponent(location.hash.slice(1));
+let store = {};
+try { store = JSON.parse(localStorage.getItem('nyq-me') || '{}'); } catch {}
+if (!store.id) store.id = newId();
+if (store.room !== secret) Object.assign(store, { room: secret, joined: false });
+const save = () => { try { localStorage.setItem('nyq-me', JSON.stringify(store)); } catch {} };
+save();
+
+let room, v = null, key = '', joining = false, joinError = '', joinStarted = 0, lastState = 0, live = 0;
+let picked = null;          // {n, choice, ms} — ответ, который повторяем, пока ведущий не подтвердит
+let opened = { n: 0, at: 0, seconds: 1 };
+
+
+async function start() {
+  keepAwake();
+  render();
+  room = await openRoom(secret, 'player', onMessage, n => { live = n; if (n) beat(); });
+  setInterval(beat, 5000);
+  setInterval(retry, 900);
+  setInterval(netStatus, 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { room.wake(); beat(); } });
+  addEventListener('online', () => room.wake());
+}
+const beat = () => room && room.send({ type: 'hi', id: store.id });
+
+function retry() {
+  if (joining) {
+    room.send({ type: 'join', id: store.id, name: store.name });
+    if (Date.now() - joinStarted > 15000) { joining = false; joinError = 'Ведущий не отвечает. Проверь интернет и нажми ещё раз.'; key = ''; render(); }
+  }
+  const me = mine();
+  if (picked && v && v.phase === 'answer' && v.q.n === picked.n && me && !me.answered) room.send({ type: 'answer', id: store.id, ...picked });
+}
+
+function netStatus() {
+  const lost = !live || (lastState && Date.now() - lastState > 8000);
+  net.hidden = !lost || !lastState;
+  net.textContent = navigator.onLine === false ? 'Нет интернета' : 'Связь прервалась, подключаемся заново';
+}
+
+const mine = () => v && v.players.find(p => p.id === store.id);
+
+function onMessage(m) {
+  if (m.type === 'reject') {
+    if (m.id === store.id && joining) { joining = false; joinError = m.error; key = ''; render(); }
+    return;
+  }
+  if (m.type !== 'state') return;
+  if (v && m.session === v.session && m.seq <= v.seq) return; // старое сообщение пришло позже нового
+  v = m;
+  lastState = Date.now();
+  if (mine()) { joining = false; joinError = ''; if (!store.joined) { store.joined = true; save(); } }
+  else if (store.joined && !joining) { store.joined = false; save(); }
+  if (v.phase === 'answer' && opened.n !== v.q.n) {
+    opened = { n: v.q.n, at: performance.now() - (v.q.seconds * 1000 - v.remaining), seconds: v.q.seconds };
+    picked = null;
+  }
+  if (v.phase === 'lobby') { opened.n = 0; picked = null; }
+  netStatus();
+  render();
+}
+
+function render() {
+  const me = mine();
+  const chosen = me && v.phase === 'answer' ? (picked && picked.n === v.q.n ? picked.choice : me.answered ? -1 : null) : null;
+  const k = !me ? `join|${joining}|${joinError}|${!!v}` : `${v.rev}|${v.phase}|${chosen}|${me.answered}`;
+  if (k === key) return;
+  const typed = document.getElementById('name')?.value;
+  key = k;
+  scrollTo(0, 0);
+  if (!me) return joinView(typed);
+  ({ lobby, read, answer, reveal, scores, award, podium, wall })[v.phase](me, chosen);
+}
+
+const page = (html, color = '', orn = '') => { main.innerHTML = `<div class="page ${color}">${orn}${html}</div>`; fit(main); };
+
+function joinView(typed) {
+  page(`${mandarin('')}<h1 data-fit>${esc(v ? v.title : 'Новогодний квиз')}</h1>
+    <form><label for="name">Имя</label>
+    <input id="name" maxlength="14" autocomplete="given-name" autocapitalize="words" enterkeyhint="go" required>
+    ${joinError ? `<p class="err" role="alert">${esc(joinError)}</p>` : ''}
+    <button class="go" ${joining ? 'disabled' : ''}>${joining ? 'Входим' : 'Войти в игру'}</button></form>`);
+  const input = document.getElementById('name');
+  input.value = typed ?? store.name ?? '';
+  main.querySelector('form').onsubmit = e => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) return;
+    store.name = name; save();
+    joining = true; joinError = ''; joinStarted = Date.now();
+    render(); retry();
+  };
+}
+
+function lobby(me) { page(`${mandarin('')}<p data-fit class="poster huge">Ты в игре</p><p data-fit class="poster name">${esc(me.name)}</p><p>Не закрывай эту страницу.</p>`); }
+function read() { page(`<h2 data-fit class="poster name">${esc(v.q.text)}</h2>${v.q.x2 ? '<p>Двойные очки</p>' : ''}`); }
+
+function answer(me, chosen) {
+  const vote = v.q.kind === 'vote';
+  if (chosen !== null) {
+    // Выбранное поле заливает экран
+    const o = v.q.options[chosen];
+    return page(`<p data-fit class="poster huge" style="font-size:clamp(40px,${o && o.label.length > 16 ? 13 : 19}vw,110px)">${o ? esc(o.label) : 'Ответ есть'}</p><p role="status">${me.answered ? 'Ответ принят' : 'Отправляем'}</p>`,
+      o ? `c${vote ? 3 : chosen}` : '', o && !vote ? ornament(chosen) : '');
+  }
+  main.innerHTML = `<div class="head"><h2>${esc(v.q.text)}</h2></div><div class="time"><i></i></div>
+    <div class="${vote ? 'names' : 'fields'}">${v.q.options.map((o, i) => (vote
+    ? `<button data-i="${i}">${esc(o.label)}</button>`
+    : `<button class="field c${i}${o.label.length > 24 ? ' long' : ''}" data-i="${i}">${ornament(i)}<span data-fit=".88">${esc(o.label)}</span></button>`)).join('')}</div>`;
+  fit(main);
+  main.querySelectorAll('button').forEach(b => { b.onclick = () => {
+    if (picked && picked.n === v.q.n) return;
+    picked = { n: v.q.n, choice: +b.dataset.i, ms: Math.round(performance.now() - opened.at) };
+    if (navigator.vibrate) navigator.vibrate(20);
+    render(); retry();
+  }; });
+}
+(function tick() {
+  const i = main.querySelector('.time i');
+  if (i) i.style.transform = `scaleX(${Math.max(0, 1 - (performance.now() - opened.at) / (opened.seconds * 1000))})`;
+  requestAnimationFrame(tick);
+})();
+
+const place = me => `<p data-fit class="end poster name">${me.rank}-е место</p>`;
+function reveal(me) {
+  if (v.q.kind === 'vote') {
+    const forMe = v.players.filter(p => p.choice !== null && v.q.options[p.choice].playerId === store.id).length;
+    return page(`<p data-fit class="poster huge">${me.correct ? `+${num(me.points)}` : 'Мимо'}</p>
+      ${me.correct ? '' : '<p>Большинство выбрало другое имя.</p>'}
+      ${forMe ? `<p>За тебя ${plural(forMe, 'голос', 'голоса', 'голосов')}</p>` : ''}${place(me)}`, me.correct ? 'c3' : '');
+  }
+  const i = v.correct[0];
+  if (me.correct) return page(`<p data-fit class="poster huge">+${num(me.points)}</p><p>Верно за ${secs(me.ms)}${me.streak >= 2 ? `<br>${me.streak} подряд, с бонусом` : ''}</p>${place(me)}`, `c${i}`, ornament(i));
+  page(`<p data-fit class="poster huge">${me.choice === null ? 'Поздно' : 'Мимо'}</p><div><p>Верный ответ</p><p data-fit class="poster name">${esc(v.q.options[i].label)}</p></div>${place(me)}`);
+}
+function scores(me) { page(`<p data-fit class="poster huge">${me.rank}-е место</p><p>${num(me.score)} очков</p>`, 'c1'); }
+function award() {
+  const mineNow = v.award.playerId === store.id;
+  page(`<p data-fit class="poster huge">${esc(v.award.title)}</p>${mineNow ? `<div class="page c3 mineaward"><p data-fit class="poster huge">Это ты</p><p>${esc(v.award.title)}: ${esc(v.award.line)}</p></div>` : ''}`, 'c2');
+}
+function podium() { page('<p data-fit class="poster name">Победители на большом экране</p>', 'c1'); }
+function wall(me) {
+  page(`<p data-fit class="poster huge">${me.rank}-е место</p><p>${num(me.score)} очков</p>
+    ${(v.titles[store.id] || []).map(t => `<div><p data-fit class="poster name">${esc(t.title)}</p><p>${esc(t.line)}</p></div>`).join('')}`, 'c3', ornament(3));
+}
+
+// Запуск в самом конце, когда всё выше уже объявлено
+if (!/^[\w-]{12,40}$/.test(secret)) {
+  page(`${mandarin('')}<h1 data-fit>Новогодний квиз</h1><p>Чтобы войти, отсканируй QR-код с большого экрана.</p><p><a href="host.html" style="color:inherit">Открыть экран ведущего</a></p>`);
+} else start();
+</script>
+</body>
+</html>

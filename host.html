@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#D6EBF4">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Новогодний квиз: главный экран</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@900&family=Sofia+Sans:wght@600;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="common.css">
+<style>
+/* 160×90 rem помещаются на любой экран, а цвет всегда идёт до краёв */
+html { font-size: min(100vw / 160, 100vh / 90); font-size: min(100dvw / 160, 100dvh / 90); }
+body { height: 100vh; height: 100dvh; overflow: hidden; font-size: 3.2rem; line-height: 1.25; display: flex; flex-direction: column; }
+#garland { flex: none; }
+#garland svg { display: block; width: 100%; }
+#garland .body { fill: #A8C8D6; }
+#garland .rays { visibility: hidden; }
+#garland .on .body { fill: var(--lit, var(--star)); }
+#garland .on .rays { visibility: visible; }
+#garland text { font: 800 23px var(--body); fill: var(--ink); text-anchor: middle; }
+#garland .off { opacity: .35; }
+#garland.canKick .b { cursor: pointer; }
+#stage { flex: 1; min-height: 0; position: relative; display: grid; }
+#stage > section { min-height: 0; min-width: 0; position: relative; overflow: hidden; }
+#stage > .lobby { overflow: visible; }
+#foot { position: absolute; right: 6rem; bottom: 5rem; display: flex; gap: 2rem; }
+.btn { font-family: var(--display); font-weight: 900; font-size: max(4.6rem, 19px); line-height: 1; min-height: max(8rem, 42px); padding: 0 max(3.4rem, 14px); background: var(--ink); color: #fff; }
+.btn.quiet { background: none; color: inherit; font-family: var(--body); font-weight: 800; font-size: max(2.6rem, 13px); min-height: max(5rem, 34px); padding: 0; }
+.btn:disabled { visibility: hidden; }
+#foot.onice .btn.quiet { color: var(--ink); }
+#warn { position: fixed; z-index: 5; inset: 0 0 auto; background: var(--ink); color: #fff; padding: 1.4rem 6rem; font-weight: 800; font-size: max(2.8rem, 13px); }
+#rotate { display: none; }
+@media (orientation: portrait) and (max-width: 700px) { .atlobby #rotate { display: block; position: fixed; left: 20px; right: 20px; bottom: 28px; font-size: 18px; } }
+
+.lobby h1 { position: absolute; left: 6rem; bottom: 5rem; width: 80rem; font-size: 22rem; line-height: .82; }
+.lobby .mandarin { position: absolute; right: 6rem; top: 1rem; width: 64rem; }
+.lobby .sticker { width: 42rem; }
+
+.read { display: flex; flex-direction: column; justify-content: center; padding: 0 6rem 6rem; gap: 3rem; }
+.read h2 { font-size: 17rem; line-height: .86; }
+.read h2.long { font-size: 13.500rem; }
+.read p { font-size: 4.4rem; }
+.read .x2 { font-size: 9rem; color: var(--ruby); }
+
+.ask { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.top { display: grid; grid-template-columns: 1fr auto; gap: 5rem; align-items: center; padding: 1rem 6rem 3rem; min-height: 25rem; }
+.top h2 { font-size: 9.500rem; }
+.top h2.long { font-size: 8rem; }
+.timer { display: flex; align-items: center; gap: 3rem; }
+.clock { width: 20rem; height: 20rem; display: block; }
+.quads { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); }
+.quad { position: relative; overflow: hidden; display: flex; align-items: center; padding: 0 26rem 0 6rem; }
+.quad:nth-child(3):last-child { grid-column: 1 / -1; }
+.quad .poster { font-size: 11.500rem; position: relative; }
+.quad .poster.mid { font-size: 9rem; }
+.quad .poster.long { font-size: 6.600rem; }
+.quad .ornament { position: absolute; right: -4rem; top: 50%; height: 118%; aspect-ratio: 1; transform: translateY(-50%); }
+.vote { display: flex; align-items: center; padding: 0 6rem; }
+.vote .poster { font-size: 14rem; }
+
+/* Верный ответ заливает экран из своего угла */
+.flood { padding: 5rem 6rem; display: flex; flex-direction: column; animation: flood .6s cubic-bezier(.7, 0, .2, 1); }
+@keyframes flood { from { clip-path: var(--from, inset(50%)); } }
+.flood .asked { font-size: 3.400rem; max-width: 100rem; font-weight: 800; }
+.flood .poster { font-size: 23rem; line-height: .84; margin: auto 0; max-width: 128rem; position: relative; }
+.flood .poster.mid { font-size: 17rem; }
+.flood .poster.long { font-size: 12rem; }
+.flood .fact { max-width: 88rem; font-size: 3.600rem; position: relative; }
+.flood .ornament { position: absolute; right: -10rem; top: 50%; height: 105%; aspect-ratio: 1; transform: translateY(-50%); }
+.flood .rest { font-size: 3.600rem; }
+
+.scores { display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: 4rem 0 15rem; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 3rem; height: 7.600rem; padding: 0 3rem 0 6rem; background: #1B8257; font-size: 6rem; white-space: nowrap; }
+.bar.lead { background: var(--star); color: var(--ink); }
+
+.award { display: flex; flex-direction: column; }
+.award h2 { font-size: 25rem; line-height: .8; padding: 6rem 6rem 0; }
+.award h2.long { font-size: 20rem; }
+.winner { position: absolute; inset: auto 0 0; height: 34rem; padding: 0 6rem 2rem; display: flex; flex-direction: column; justify-content: center; gap: 1rem; visibility: hidden; animation: show 0s 2.6s forwards; }
+.winner .poster { font-size: 16rem; line-height: .84; }
+.winner p { font-size: 4rem; }
+@keyframes show { to { visibility: visible; } }
+
+.podium { display: grid; grid-template-columns: 1fr 1.2fr 1fr; align-items: end; }
+.step { display: flex; flex-direction: column; gap: 1rem; padding: 3rem 4rem; visibility: hidden; animation: show 0s forwards; position: relative; }
+.step .poster { font-size: 8.600rem; }
+.step.p1 .poster { font-size: 11rem; }
+.p1 { height: 82rem; } .p2 { height: 60rem; } .p3 { height: 44rem; }
+.p3 { animation-delay: .8s; } .p2 { animation-delay: 2.6s; } .p1 { animation-delay: 5s; }
+
+.wall { padding: 5rem 6rem; display: flex; flex-direction: column; gap: 3rem; }
+.wall h2 { font-size: 13rem; }
+.people { display: grid; grid-auto-flow: column; justify-content: start; gap: .9rem 7rem; }
+.person { display: grid; grid-template-columns: 4rem var(--namecol) auto; gap: 1.4rem; align-items: baseline; font-size: 3.400rem; line-height: 1.2; white-space: nowrap; }
+.person b { font-weight: 800; }
+.person .num { text-align: right; }
+.people.two .person { font-size: 2.600rem; }
+.people.three { gap: 1rem 4rem; }
+.people.three .person { font-size: 1.900rem; grid-template-columns: 3rem var(--namecol) auto; gap: .9rem; }
+.wall .mandarin { position: absolute; right: 5rem; top: 5rem; width: 58rem; }
+.wall .sticker { padding: 1rem 3rem; font-size: 17rem; line-height: .9; }
+.wall .sticker span { text-wrap: nowrap; }
+@media (prefers-reduced-motion: reduce) { .flood { animation: none; } }
+</style>
+</head>
+<body>
+<div id="warn" role="status" hidden></div>
+<div id="garland"></div>
+<div id="stage"></div>
+<div id="foot"></div>
+<div id="rotate">Поверни телефон горизонтально.</div>
+<script type="module">
+import { openRoom, newSecret, newId } from './net.js';
+import { Game, SCORES_EVERY } from './engine.js';
+import { qrSvg } from './qr.js';
+import { esc, num, secs, plural, ornament, mandarin, fit, keepAwake } from './common.js';
+
+const $ = id => document.getElementById(id);
+const stage = $('stage'), foot = $('foot'), garland = $('garland'), warn = $('warn');
+const session = newId();
+let game, room, secret, link, seq = 0, live = 0, startedAt = Date.now(), v, stageKey = '', footKey = '', garlandKey = '';
+let sendTimer = null, lastSent = 0;
+
+init().catch(e => { stage.innerHTML = `<section class="read"><h2 class="long">Квиз не открылся</h2><p>${esc(e.message)}</p></section>`; });
+
+async function init() {
+  const file = new URLSearchParams(location.search).get('q') === 'demo' ? 'questions-demo.json' : 'questions.json';
+  const res = await fetch(file, { cache: 'no-cache' });
+  if (!res.ok) throw new Error('Не загрузился файл с вопросами. Проверь интернет и обнови страницу.');
+  let raw;
+  try { raw = await res.json(); } catch (e) { throw new Error(`Ошибка в файле ${file}: ${e.message}`); }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('nyq-host') || 'null'); } catch {}
+  // Состояние старше 12 часов — это уже другая вечеринка
+  if (saved && (Date.now() - saved.at > 12 * 3600e3 || saved.file !== file)) saved = null;
+  secret = saved ? saved.secret : newSecret();
+  link = new URL('./', location.href).href.split(/[?#]/)[0] + '#' + secret;
+  const persist = () => { try { localStorage.setItem('nyq-host', JSON.stringify({ at: Date.now(), secret, file, s: game.s })); } catch {} };
+  game = new Game(raw, () => { persist(); update(); }, saved && saved.s);
+  persist();
+  keepAwake();
+  update();
+  room = await openRoom(secret, 'host', m => {
+    const error = game.receive(m);
+    if (error) room.send({ type: 'reject', id: m.id, error });
+  }, n => { live = n; if (n) broadcast(true); });
+  setInterval(() => { update(); game.checkAll(); }, 2000); // повтор на случай потерянных сообщений
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { room.wake(); update(); } });
+  addEventListener('online', () => room.wake());
+}
+
+function update() {
+  v = game.view();
+  render();
+  broadcast();
+}
+// Не чаще 5 раз в секунду: когда все отвечают разом, пачка сливается в одно сообщение
+function broadcast(now) {
+  if (!room) return;
+  const wait = now ? 0 : Math.max(0, 200 - (Date.now() - lastSent));
+  if (sendTimer) return;
+  sendTimer = setTimeout(() => { sendTimer = null; lastSent = Date.now(); room.send({ type: 'state', session, seq: ++seq, ...game.view() }); }, wait);
+}
+
+// ---------- Звук ----------
+let ac = null, muted = false;
+const ensureAudio = () => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch {} };
+document.addEventListener('pointerdown', ensureAudio);
+document.addEventListener('keydown', ensureAudio);
+function note(freq, at = 0, len = .3, vol = .15, type = 'triangle') {
+  if (!ac || muted || ac.state !== 'running') return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len + .05);
+}
+const tune = (ns, gap = .11, len = .45) => ns.forEach((n, i) => note(n, i * gap, len));
+const chime = () => [392, 784, 1176].forEach((f, i) => note(f, 0, 1.8 - i * .4, .12, 'sine'));
+function phaseSound() {
+  if (v.phase === 'read') tune([523, 659]);
+  if (v.phase === 'answer') tune([659, 880], .09, .25);
+  if (v.phase === 'reveal') tune([523, 659, 784, 1047]);
+  if (v.phase === 'scores') tune([392, 523, 659]);
+  if (v.phase === 'award') { for (let i = 0; i < 24; i++) note(196 + (i % 2) * 12, i * .1, .1, .05); [784, 988, 1175, 1568].forEach((f, i) => note(f, 2.6 + i * .09, .6)); }
+  if (v.phase === 'podium') { note(523, .8, .5); note(659, 2.6, .5); [784, 988, 1175, 1568, 1976].forEach((f, i) => note(f, 5 + i * .12, 1)); }
+}
+
+// ---------- Гирлянда: каждая лампочка — гость ----------
+// Горит, когда гость ответил; после раскрытия окрашена в цвет его ответа
+const FIELD = ['var(--mandarin)', 'var(--fir)', 'var(--ruby)', 'var(--star)'];
+function lamp(p) {
+  if (v.phase === 'lobby') return FIELD[3];
+  if (v.phase === 'reveal') return p.choice === null ? '' : v.q.kind === 'choice' ? FIELD[p.choice] : p.correct ? FIELD[3] : '';
+  return v.phase === 'answer' && p.answered ? FIELD[3] : '';
+}
+function renderGarland() {
+  garland.hidden = !['lobby', 'read', 'answer', 'reveal'].includes(v.phase);
+  const ps = v.players, items = ps.length ? ps : Array.from({ length: 9 }, () => ({ id: '', name: '' }));
+  const n = items.length, names = n <= 20, rows = Math.ceil(n / (names ? 10 : 20)), rowH = names ? 100 : 78;
+  const W = Math.round(innerWidth / parseFloat(getComputedStyle(document.documentElement).fontSize) * 10) || 1600;
+  const k = JSON.stringify([items.map(p => [p.id, p.name]), W]);
+  if (k !== garlandKey) {
+    if (garlandKey && v.phase === 'lobby' && ps.length) tune([880, 1175], .08, .3);
+    garlandKey = k;
+    document.body.classList.toggle('lots', rows > 1);
+    let svg = '', i = 0;
+    for (let row = 0; row < rows; row++) {
+      const cnt = Math.ceil((n - i) / (rows - row)), sag = 26, y0 = 4 + row * rowH;
+      svg += `<path d="M-20 ${y0}Q${W / 2} ${y0 + sag * 2} ${W + 20} ${y0}" fill="none" stroke="var(--ink)" stroke-width="4"/>`;
+      for (let c = 0; c < cnt; c++, i++) {
+        const t = (c + .5) / cnt;
+        svg += `<g class="b" data-id="${esc(items[i].id)}" transform="translate(${(t * W).toFixed(1)} ${(y0 + sag * 4 * t * (1 - t)).toFixed(1)})">
+          <path d="M-7-2H7v13H-7z" fill="var(--ink)"/><path class="body" d="M-8 11H8c8 9 9 17 4 27Q8 49 0 56-8 49-12 38-17 20-8 11z"/>
+          <path class="rays" d="M-22 26-33 23M22 26 33 23M-19 42-29 48M19 42 29 48" stroke="var(--ink)" stroke-width="4"/>
+          ${names ? `<text y="80">${esc(items[i].name)}</text>` : ''}</g>`;
+      }
+    }
+    garland.innerHTML = `<svg viewBox="0 0 ${W} ${rows * rowH + 16}">${svg}</svg>`;
+    garland.querySelectorAll('.b').forEach(g => { g.onclick = () => {
+      const p = v.players.find(x => x.id === g.dataset.id);
+      if (p && v.phase === 'lobby' && confirm(`Убрать из игры: ${p.name}?`)) game.kick(p.id);
+    }; });
+  }
+  garland.classList.toggle('canKick', v.phase === 'lobby');
+  garland.querySelectorAll('.b').forEach((g, i) => {
+    const c = ps.length ? lamp(items[i]) : '';
+    g.classList.toggle('on', !!c);
+    g.style.setProperty('--lit', c || 'initial');
+    g.classList.toggle('off', !!ps.length && !items[i].online);
+  });
+}
+addEventListener('resize', () => { if (v) { renderGarland(); fit(stage); } });
+
+// ---------- Экраны ----------
+let ends = 0, lastTick = 0;
+function render() {
+  renderGarland();
+  ends = performance.now() + v.remaining;
+  warn.hidden = live > 0 || Date.now() - startedAt < 9000;
+  warn.textContent = 'Нет связи с телефонами. Проверь интернет.';
+  document.body.classList.toggle('atlobby', v.phase === 'lobby');
+  const k = `${v.phase}|${v.rev}`;
+  if (k !== stageKey) {
+    const first = !stageKey;
+    stageKey = k;
+    stage.innerHTML = ({ lobby, read, answer, reveal, scores, award, podium, wall })[v.phase]();
+    fit(stage);
+    if (!first) phaseSound();
+  }
+  renderFoot();
+}
+
+function renderFoot() {
+  const label = {
+    lobby: 'Начать игру',
+    reveal: v.q && (v.q.n === v.q.total ? 'К титулам' : v.q.n % SCORES_EVERY === 0 ? 'Кто впереди' : 'Следующий вопрос'),
+    scores: 'Следующий вопрос',
+    award: v.award && (v.award.step < v.award.total ? 'Следующий титул' : 'Победители'),
+    podium: 'Все титулы', wall: 'Сыграть ещё раз',
+  }[v.phase];
+  const k = [v.rev, label, muted, !v.players.length].join('|');
+  if (k === footKey) return;
+  footKey = k;
+  foot.innerHTML = !label ? '' : `${v.phase === 'lobby' ? `<button class="btn quiet" data-a="mute">${muted ? 'Включить звук' : 'Выключить звук'}</button>` : ''}
+    <button class="btn" data-a="next" ${v.phase === 'lobby' && !v.players.length ? 'disabled' : ''}>${label}</button>`;
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('button')?.dataset.a;
+  if (a === 'next') { ensureAudio(); if (v.phase === 'lobby') document.documentElement.requestFullscreen?.().catch(() => {}); game.next(v.rev); }
+  if (a === 'mute') { muted = !muted; renderFoot(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.repeat || !v || e.target.closest?.('button') && (e.key === ' ' || e.key === 'Enter')) return;
+  // Пока идёт вопрос, клавиша «дальше» не действует, чтобы не оборвать его случайно
+  if ([' ', 'Enter', 'ArrowRight', 'PageDown'].includes(e.key) && v.phase !== 'answer' && v.phase !== 'read') { e.preventDefault(); game.next(v.rev); }
+});
+
+const lobby = () => `<section class="lobby"><h1 data-fit>${esc(v.title)}</h1>${mandarin(qrSvg(link))}</section>`;
+
+function read() {
+  return `<section class="read"><h2 data-fit=".7" class="${v.q.text.length > 62 ? 'long' : ''}">${esc(v.q.text)}</h2>
+    ${v.q.x2 ? '<p class="poster x2">Двойные очки</p>' : ''}
+    <p>${v.q.kind === 'vote' ? 'Очки получат те, кто угадает выбор большинства.' : `Вопрос ${v.q.n} из ${v.q.total}`}</p></section>`;
+}
+// Секундная стрелка приходит на 12 ровно тогда, когда время вышло
+const clock = () => `<svg class="clock" viewBox="-100 -100 200 200" aria-hidden="true"><circle r="98" fill="#fff"/><path id="sector" fill="var(--star)"/>
+  ${Array.from({ length: 12 }, (_, i) => `<path d="M0-92V${i % 3 ? -80 : -70}" stroke="var(--ink)" stroke-width="${i % 3 ? 5 : 10}" transform="rotate(${i * 30})"/>`).join('')}
+  <path id="hand" d="M0 0V-80" stroke="var(--ink)" stroke-width="8"/><circle r="9" fill="var(--ink)"/></svg>`;
+function answer() {
+  return `<section class="ask"><div class="top"><h2 class="${v.q.text.length > 62 ? 'long' : ''}">${esc(v.q.text)}</h2>
+    <div class="timer"><button class="btn quiet" data-a="next">Закончить</button>${clock()}</div></div>
+    ${v.q.kind === 'vote' ? '<div class="vote c2"><p class="poster">Голосуйте на телефонах</p></div>'
+    : `<div class="quads">${v.q.options.map((o, i) => `<div class="quad c${i}">${ornament(i)}<p data-fit=".9" class="poster${o.label.length > 22 ? ' long' : o.label.length > 11 ? ' mid' : ''}">${esc(o.label)}</p></div>`).join('')}</div>`}</section>`;
+}
+const size = s => (s.length > 26 ? ' long' : s.length > 14 ? ' mid' : '');
+function reveal() {
+  const asked = `<p class="asked">${esc(v.q.text)}</p>`;
+  if (v.q.kind === 'vote') {
+    const rows = v.q.options.map((o, i) => ({ label: o.label, n: v.counts[i] })).filter(o => o.n).sort((a, b) => b.n - a.n);
+    if (!rows.length) return `<section class="flood c2">${asked}<p class="poster mid">Никто не проголосовал</p></section>`;
+    const top = rows.filter(o => o.n === rows[0].n), names = top.length > 3 ? 'Голоса разделились' : top.map(o => o.label).join(', ');
+    const rest = rows.slice(top.length, top.length + 3);
+    return `<section class="flood c3">${asked}<p data-fit=".55" class="poster${size(names)}">${esc(names)}</p>
+      <p class="fact">${plural(top[0].n, 'голос', 'голоса', 'голосов')}${top.length > 3 ? ` у каждого из ${top.length}` : top.length > 1 ? ' у каждого' : ''}</p>
+      ${rest.length ? `<p class="rest">Дальше: ${rest.map(o => `${esc(o.label)} (${o.n})`).join(', ')}</p>` : ''}</section>`;
+  }
+  const i = v.correct[0], label = v.q.options[i].label;
+  const from = `inset(${i > 1 ? '66% ' : '33% '}${i % 2 ? '0 ' : '50% '}${i > 1 ? '0 ' : '33% '}${i % 2 ? '50%' : '0'})`;
+  return `<section class="flood c${i}" style="--from:${from}">${ornament(i)}${asked}<p data-fit=".5" class="poster${size(label)}">${esc(label)}</p>
+    <p class="fact">${v.fastest ? `Быстрее всех ${esc(v.fastest.name)}: ${secs(v.fastest.ms)}` : 'Никто не угадал'}${v.fact ? `<br>${esc(v.fact)}` : ''}</p></section>`;
+}
+function scores() {
+  const max = Math.max(1, v.board[0].score);
+  return `<section class="scores c1">${v.board.map(p =>
+    `<div class="bar poster${p.rank === 1 ? ' lead' : ''}" style="width:${38 + 58 * p.score / max}%"><span>${p.rank}&ensp;${esc(p.name)}</span><span class="num">${num(p.score)}</span></div>`).join('')}</section>`;
+}
+function award() {
+  const a = v.award;
+  return `<section class="award c2"><h2 data-fit=".55" class="${a.title.length > 13 ? 'long' : ''}">${esc(a.title)}</h2>
+    <div class="winner c3"><p data-fit class="poster">${esc(a.name)}</p><p>${esc(a.line)}</p></div></section>`;
+}
+const byScore = () => [...v.players].sort((a, b) => b.score - a.score);
+function podium() {
+  const [a, b, c] = byScore();
+  const box = (p, i, color) => (p ? `<div class="step p${i} ${color}"><p data-fit class="poster">${p.rank}<br>${esc(p.name)}</p><p class="num">${num(p.score)}</p></div>` : '<span></span>');
+  return `<section class="podium c1">${box(b, 2, 'c0')}${box(a, 1, 'c3')}${box(c, 3, 'c2')}</section>`;
+}
+function wall() {
+  const ps = byScore(), cols = ps.length > 24 ? 3 : ps.length > 12 ? 2 : 1;
+  const longest = Math.max(...ps.map(p => p.name.length));
+  return `<section class="wall"><h2>С Новым годом!</h2><div class="people ${['', '', 'two', 'three'][cols]}" style="--namecol:${(longest * .6 + .4).toFixed(1)}em;grid-template-rows:repeat(${Math.ceil(ps.length / cols)},auto)">${ps.map(p =>
+    `<div class="person"><span class="num">${p.rank}</span><b>${esc(p.name)}</b><span>${esc((v.titles[p.id] || []).slice(0, cols > 1 ? 1 : 2).map(t => t.title).join(', '))}</span></div>`).join('')}</div>
+    ${cols === 1 ? mandarin('<span class="poster">2027</span>') : ''}</section>`;
+}
+
+(function frame() {
+  if (v && v.phase === 'answer') {
+    const hand = $('hand'), left = Math.max(0, (ends - performance.now()) / 1000);
+    if (hand) {
+      const deg = Math.min(left, 59.9) * 6, a = deg * Math.PI / 180;
+      hand.setAttribute('transform', `rotate(${-deg})`);
+      $('sector').setAttribute('d', `M0 0L0-96A96 96 0 ${deg > 180 ? 1 : 0} 0 ${-Math.sin(a) * 96} ${-Math.cos(a) * 96}Z`);
+    }
+    const s = Math.ceil(left);
+    if (s !== lastTick) { lastTick = s; if (s === 0) chime(); else if (s <= 5) note(1200, 0, .06, .12, 'square'); }
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

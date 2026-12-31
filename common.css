@@ -1,0 +1,33 @@
+:root {
+  --ice: #D6EBF4;
+  --ink: #1A1B3A;
+  --mandarin: #FF8A1F;
+  --fir: #0B5D3B;
+  --ruby: #C4122F;
+  --star: #FFD23F;
+  --display: 'Sofia Sans Extra Condensed', Impact, 'Arial Narrow', sans-serif;
+  --body: 'Sofia Sans', 'Helvetica Neue', Arial, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--ice); color: var(--ink); font-family: var(--body); font-weight: 600; -webkit-text-size-adjust: 100%; }
+button, input { font: inherit; color: inherit; border: 0; border-radius: 0; }
+button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; }
+h1, h2, .poster { font-family: var(--display); font-weight: 900; line-height: .9; letter-spacing: -.005em; text-wrap: balance; }
+/* Кегль подбирает fit() в common.js: слово целиком важнее размера */
+[data-fit] { min-width: 0; max-width: 100%; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Цветные поля. --tone красит рисунок игрушки */
+.c0 { --field: var(--mandarin); --tone: #FFB066; color: var(--ink); }
+.c1 { --field: var(--fir); --tone: #1B8257; color: #fff; }
+.c2 { --field: var(--ruby); --tone: #E5475F; color: #fff; }
+.c3 { --field: var(--star); --tone: #FFE894; color: var(--ink); }
+.c0, .c1, .c2, .c3 { background: var(--field); }
+.ornament { display: block; fill: var(--tone); }
+
+.mandarin { position: relative; }
+.mandarin > svg { display: block; width: 100%; overflow: visible; }
+.sticker { position: absolute; left: 50%; top: 53%; transform: translate(-50%, -50%) rotate(-5deg); background: #fff; }
+.sticker svg { display: block; width: 100%; }
